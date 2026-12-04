@@ -72,6 +72,14 @@ async function handleContact(req, res) {
   });
 }
 
+function serve404(res) {
+  const FALLBACK = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Page Not Found — Shoe La La, McHenry MD</title><meta name="robots" content="noindex, nofollow"></head><body><h1>404 — not found</h1></body></html>';
+  fs.readFile(path.join(PUB, "404.html"), (e, d) => {
+    const h = { "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-cache" };
+    if (e) { h["Content-Length"] = Buffer.byteLength(FALLBACK); res.writeHead(404, h); return res.end(FALLBACK); }
+    h["Content-Length"] = d.length; res.writeHead(404, h); res.end(d);
+  });
+}
 function serveStatic(req, res) {
   let urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
   if (urlPath === "/open") {
@@ -93,20 +101,9 @@ function serveStatic(req, res) {
   else if (!path.extname(file)) file = file + ".html";
   if (!file.startsWith(PUB)) { res.writeHead(403); return res.end("forbidden"); }
   fs.readFile(file, (err, data) => {
-    if (err) {
-      if (urlPath === "/") file = path.join(PUB, "404.html");
-      else {
-        const clean = (req.url || "/").split("?")[0];
-        const back = encodeURIComponent(clean.length > 200 ? "/" : clean);
-        res.writeHead(302, { Location: `/404?r=${back}` }); return res.end();
-      }
-    }
+    if (err) { serve404(res); return; }
     fs.stat(file, (stErr, st) => {
-      if (stErr || !st.isFile()) {
-        const clean = (req.url || "/").split("?")[0];
-        const back = encodeURIComponent(clean.length > 200 ? "/" : clean);
-        res.writeHead(302, { Location: `/404?r=${back}` }); return res.end();
-      }
+      if (stErr || !st.isFile()) { serve404(res); return; }
       const etag = `"${st.mtimeMs.toString(16)}-${st.size.toString(16)}"`;
       const mime = path.extname(file) === ".html" ? "text/html; charset=utf-8" : (ASSETS[path.extname(file)] || "application/octet-stream");
       const headers = { "Content-Type": mime, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex, nofollow", "Content-Length": st.size };
